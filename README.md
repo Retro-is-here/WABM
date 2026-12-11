@@ -1,296 +1,151 @@
-<p align="center">
+<div align="center">
 
-&#x20; <img src="Assets/wabm.png" alt="WinAPI Behavior Mapper (WABM) - IDA Pro plugin" width="100%">
+<img src="Assets/wabm.png" alt="WinAPI Behavior Mapper" width="100%">
 
-</p>
+<br>
 
+![IDA Pro](https://img.shields.io/badge/IDA%20Pro-9.x-1f6feb?style=flat-square)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-444?style=flat-square)
+![Native](https://img.shields.io/badge/native-v1.8.3-c0392b?style=flat-square)
+![Python](https://img.shields.io/badge/python-v1.7.0-3776ab?style=flat-square)
 
+**Open a binary in IDA, press `Ctrl-Shift-W`, see what it actually does.**
 
-\# WABM - WinAPI Behavior Mapper
+[Screenshots](#screenshots) · [Install](#install) · [Usage](#usage) · [Report](#the-report) · [Limits](#limits)
 
+</div>
 
+<br>
 
-An IDA Pro plugin that reads a binary's Windows API usage and tells you what the program \*does\*, not just what it imports.
+WABM reads the Windows API usage of whatever you have loaded in IDA and sorts it by behavior. Instead of scrolling a 600-line import table and guessing, you get one HTML report that shows which functions touch processes, memory, the registry, the network and so on, which combinations of calls look like known techniques (injection, hollowing, keylogging, persistence), and a rough risk score out of 100.
 
+I made it for the first ten minutes with an unknown sample, when the only question is "where do I start reading?"
 
+It comes in two editions. The native C++ plugin (v1.8.3) is the one I'd use: it is faster and has the full feature set. The Python script (v1.7.0) needs no compiler, which is handy if you just want to try it.
 
-Open a database, press `Ctrl-Shift-W`, and a few seconds later you get an interactive HTML report: every API grouped by behavior, the functions that call them, known malicious patterns (injection, hollowing, keylogging, persistence...), and a risk score from 0 to 100. It is meant for the first pass of triage, when you have an unknown sample and want to know where to start reading.
+<br>
 
-
-
-It comes in two flavors:
-
-
-
-| Edition | Version | File | Notes |
-
-|---|---|---|---|
-
-| Native C++ | 1.8.3 | `native/` | Full-featured, faster, built against the IDA SDK |
-
-| Python | 1.7.0 | `winapi\_behavior\_mapper.py` | Drop-in script, no compiler needed |
-
-
+## Screenshots
 
 <p align="center">
-
-&#x20; <img src="Assets/wabm-orbit-map.png" alt="Quick Orbit graph: 40 nodes, 111 links" width="100%">
-
-&#x20; <br>
-
-&#x20; <sub>Quick Orbit view from a real report: APIs on the left, the functions that use them on the right, colored by behavior category.</sub>
-
+  <img src="Assets/wabm-orbit-map.png" alt="Quick Orbit graph" width="100%">
+  <br>
+  <sub>Quick Orbit. APIs on the left, the functions that call them to the right, colored by category.</sub>
 </p>
 
+<p align="center">
+  <img src="Assets/wabm-interface.png" alt="WABM running inside IDA Pro" width="100%">
+  <br>
+  <sub>Inside IDA after a run: counts, detected patterns, risk score and where the reports went.</sub>
+</p>
 
+<br>
 
-\## What it does
+## What you get
 
+Every import is put into one of 17 categories (process, thread, memory, registry, networking, files, crypto, anti-analysis, services, COM and so on) with a risk level from low to critical. Native `Nt*`, `Zw*`, `Ldr*` and `Rtl*` calls are covered, A/W variants are merged, and imports that only exist by ordinal are picked up too.
 
+For each API you can see which functions call it and how many times. If the binary resolves functions at runtime with `GetProcAddress` or `LdrGetProcedureAddress`, that gets flagged on its own, since it is usually done to hide something.
 
-\- \*\*Classifies APIs by behavior.\*\* Each import is mapped to one of 17 categories (Process, Thread, Memory, Registry, Networking, File, Synchronization, Security \& Tokens, Cryptography, GUI \& Input, Anti-Analysis, Dynamic Loading, Information Discovery, Services, COM/OLE, Dynamically Resolved, Other) with a sub-type and a risk level (`LOW` to `CRITICAL`). Native `Nt\*`/`Zw\*`/`Ldr\*`/`Rtl\*` calls are covered as well as the usual Win32 ones, and A/W variants are folded together.
+On top of that sit about 30 behavior patterns that look at combinations of calls rather than single ones. Each hit lists the functions and APIs involved and what I would check next.
 
-\- \*\*Finds the callers.\*\* For every tracked API you can see which functions use it and how many call sites there are. Imports that are only available by ordinal are handled too.
+<details>
+<summary>Full list of patterns</summary>
 
-\- \*\*Spots runtime API resolution.\*\* `GetProcAddress` / `LdrGetProcedureAddress` together with `LoadLibrary\*` / `LdrLoadDll` are flagged, since that is the usual way to hide what a binary really calls.
+<br>
 
-\- \*\*Detects behavior chains.\*\* About 30 patterns are matched on combinations of APIs rather than single calls. A few examples:
+Process hollowing, classic DLL injection, APC injection, thread hijacking, cross-process memory writes, process memory scraping, self-modifying code, keylogging, keyboard polling, anti-debugging (single and layered), system discovery, registry persistence, service manipulation, driver loading, raw socket C2, HTTP fetching, download and drop, DNS resolution, screen capture, clipboard monitoring, token and privilege manipulation, cryptography, anti-forensics on files, self-deletion, process and file enumeration, runtime API resolution, single-instance mutex, process creation.
 
-&#x20; - Process hollowing, classic DLL injection, APC injection, thread hijacking, cross-process memory writes
+</details>
 
-&#x20; - Keylogging, clipboard monitoring, screen capture
+The score maps to one of five labels, from *Unremarkable* up to *Malicious behavior profile*. Please treat it as a hint. Installers and security tools score high for perfectly good reasons.
 
-&#x20; - Registry persistence, service manipulation, driver loading
+<br>
 
-&#x20; - Raw-socket C2, HTTP fetching, download-and-drop
+## Install
 
-&#x20; - Layered anti-debugging, self-deletion, anti-forensics on files
+### Native plugin
 
-&#x20; - Token/privilege manipulation, crypto usage, system recon
+You need 64-bit IDA Pro 9.x on Windows (built against 9.4), Visual Studio 2022 with the C++ tools, and the IDA SDK.
 
-
-
-&#x20; Each hit comes with a short description, the functions and APIs involved, and a hint on what to check next.
-
-\- \*\*Scores the binary.\*\* A 0-100 score maps to one of five verdicts: \*Unremarkable\*, \*Mild indicators\*, \*Suspicious\*, \*Highly suspicious\*, \*Malicious behavior profile\*. Treat it as a triage hint, not a detection verdict.
-
-
-
-\## The report
-
-
-
-The HTML report is a single self-contained file. You can open it offline and send it to someone as-is.
-
-
-
-Tabs: \*\*Overview\*\*, \*\*Orbit\*\*, \*\*Chains\*\*, \*\*Functions\*\*, \*\*Imports\*\*, \*\*About\*\*.
-
-
-
-\*\*Quick Orbit\*\* is the graph view (the screenshot at the top). Big binaries can have thousands of functions, so the graph is deliberately capped at 40 nodes (up to 22 priority APIs and 18 functions) to stay readable and open fast. Nothing is dropped, though: the Functions and Imports tabs hold the complete inventories, and the graph search can pull up any item together with its local context.
-
-
-
-Keyboard shortcuts inside the report:
-
-
-
-| Key | Action |
-
-|---|---|
-
-| `1` - `6` | Switch tabs |
-
-| `/` | Search in the graph |
-
-| `F` | Fit graph to view |
-
-| `C` | Toggle chain overlay |
-
-| `P` | Export graph as PNG |
-
-| `T` | Switch theme |
-
-| `Esc` | Clear selection |
-
-
-
-Besides the HTML file, the native edition writes these next to it (same base name):
-
-
-
+```bat
+git clone https://github.com/HexRaysSA/ida-sdk C:\idasdk94
+set IDA_SDK=C:\idasdk94
 ```
 
-report.html            interactive report
+Open the **x64 Native Tools Command Prompt for VS 2022**, `cd` into the `native` folder and run:
 
+```bat
+build_windows.bat
+```
+
+The script finds the SDK, builds `winapi_behavior_mapper.dll` and copies it to `%APPDATA%\Hex-Rays\IDA Pro\plugins`. If the copy fails, drop the DLL into your plugins folder yourself and restart IDA.
+
+### Python script
+
+Copy `winapi_behavior_mapper.py` into IDA's `plugins` folder, or run it from *File > Script file*. It uses the same hotkey.
+
+Want to see what a report looks like before installing anything?
+
+```
+python winapi_behavior_mapper.py --demo sample_report.html
+```
+
+<br>
+
+## Usage
+
+Load a binary and wait for auto-analysis to finish. Press `Ctrl-Shift-W` (or *Edit > Plugins > WinAPI Behavior Mapper*), choose where to save the report, and it opens in your browser when it's done. A summary also goes to IDA's output window.
+
+The native edition lets you pick the file name and uses it for every output. The Python edition always writes `WinAPI_Behavior_Report.*` next to the database, which is what you see in the screenshot above.
+
+<br>
+
+## The report
+
+One self-contained HTML file, so you can open it offline or send it to a colleague. Tabs: Overview, Orbit, Chains, Functions, Imports, About.
+
+The Orbit graph is capped at 40 nodes (up to 22 APIs and 18 functions) on purpose. Big binaries would otherwise turn it into a hairball. Nothing is lost: the Functions and Imports tabs list everything, and the graph search can pull any item in with its neighbors.
+
+Shortcuts: `1`-`6` switch tabs, `/` searches the graph, `F` fits it to the window, `C` toggles chains, `P` saves a PNG, `T` changes the theme, `Esc` clears the selection.
+
+The native edition also writes these next to the HTML:
+
+```
 report.json            everything, machine-readable
-
 report.csv             API summary
-
 report.imports.csv     full import inventory
-
 report.functions.csv   full function inventory
-
-report.md              short markdown summary
-
+report.md              short summary
 report.dot             call graph for Graphviz
-
 ```
 
+<br>
 
+## Limits
 
-\## Installation
+This is static analysis. A pattern hit means the APIs are there and connected, not that the code runs or that the file is malicious. Packed samples will mostly show the packer's imports, so unpack first and run it again. Runtime-resolved APIs are flagged but not recovered, you still have to read what gets passed to `GetProcAddress`. And the native build is Windows and 64-bit IDA only.
 
+<br>
 
-
-\### Native plugin (recommended)
-
-
-
-Requirements: Windows, 64-bit IDA Pro 9.x (built and tested against 9.4), Visual Studio 2022 with the C++ toolchain, and the IDA SDK.
-
-
-
-```bat
-
-git clone https://github.com/HexRaysSA/ida-sdk C:\\idasdk94
-
-set IDA\_SDK=C:\\idasdk94
+## Source layout
 
 ```
-
-
-
-Open \*\*x64 Native Tools Command Prompt for VS 2022\*\*, go to the `native` folder and run:
-
-
-
-```bat
-
-build\_windows.bat
-
-```
-
-
-
-The script looks for the SDK via `IDA\_SDK` (falling back to a few common paths), builds `winapi\_behavior\_mapper.dll`, and copies it to `%APPDATA%\\Hex-Rays\\IDA Pro\\plugins`. If the copy fails, put the DLL in your IDA `plugins` folder by hand and restart IDA.
-
-
-
-\### Python version
-
-
-
-Copy `winapi\_behavior\_mapper.py` into IDA's `plugins` folder, or run it through \*File > Script file...\*. It registers itself as a plugin with the same `Ctrl-Shift-W` hotkey.
-
-
-
-You can also try the report without IDA at all:
-
-
-
-```
-
-python winapi\_behavior\_mapper.py --demo sample\_report.html
-
-```
-
-
-
-This generates a sample report from built-in demo data, so you can see what the output looks like before installing anything.
-
-
-
-\## Usage
-
-
-
-1\. Load a binary in IDA and let auto-analysis finish (the plugin waits for it anyway).
-
-2\. Press `Ctrl-Shift-W`, or go to \*Edit > Plugins > WinAPI Behavior Mapper\*.
-
-3\. Pick where to save the HTML report. The other formats go in the same folder.
-
-4\. The report opens in your browser when it is done. A summary is also printed to IDA's output window.
-
-
-
-<p align="center">
-
-&#x20; <img src="Assets/wabm-interface.png" alt="WABM inside IDA Pro: summary dialog and output window" width="100%">
-
-&#x20; <br>
-
-&#x20; <sub>Running on a real executable: the summary dialog shows function and import counts, detected patterns, the risk score, and where each report was saved.</sub>
-
-</p>
-
-
-
-The Python edition writes its files with fixed names (`WinAPI\_Behavior\_Report.html`, `.json`, `.csv`, `\_Summary.md`, and `WinAPI\_Call\_Graph.dot`) next to the database, as in the screenshot above. The native edition lets you pick the name and uses it for every file.
-
-
-
-\## Project layout
-
-
-
-```
-
-Assets/                      logo and screenshots used in this README
-
-winapi\_behavior\_mapper.py    Python edition
-
+Assets/                      logo and screenshots
+winapi_behavior_mapper.py    Python edition
 native/
-
-&#x20; build\_windows.bat          build script (MSVC)
-
-&#x20; Usage.txt                  short build notes
-
-&#x20; src/
-
-&#x20;   wabm\_ida.cpp             IDA plugin glue: collects imports, functions, call sites
-
-&#x20;   wabm\_core.cpp/.h         scoring, chain detection, graph, report writers
-
-&#x20;   wabm\_tables.cpp/.h       API classification table and pattern definitions
-
+  build_windows.bat          MSVC build script
+  src/wabm_ida.cpp           plugin glue, collects imports and call sites
+  src/wabm_core.cpp          scoring, chains, graph, report writers
+  src/wabm_tables.cpp        API table and pattern definitions
 ```
 
+To reclassify an API or add a pattern, edit `wabm_tables.cpp` (`build_patterns()` for chains).
 
+<br>
 
-Adding or re-classifying an API means editing the table in `wabm\_tables.cpp` (or the matching dictionaries in the Python file). New behavior chains go in the same place, in `build\_patterns()`.
+<div align="center">
 
+Made by **Retro** · [GitHub](https://github.com/Retro-is-here) · Telegram [@AreYou_Lost](https://t.me/AreYou_Lost)
 
-
-\## Limitations
-
-
-
-\- It is static analysis. A pattern match means the APIs are present and connected, not that the code path is reachable or that the sample is malicious. Plenty of legitimate software installs services, enumerates processes or uses crypto.
-
-\- Heavily packed or obfuscated samples will mostly show the unpacker's imports until you unpack them. Run it again on the unpacked dump.
-
-\- Dynamically resolved APIs are flagged, but the real targets are not recovered. You still need to look at the strings passed to `GetProcAddress`.
-
-\- The native edition targets 64-bit IDA on Windows only.
-
-
-
-\## Contributing
-
-
-
-Issues and pull requests are welcome, especially for missing API classifications, false positives in the chain detection, and new patterns.
-
-
-
-\## Author
-
-
-
-Retro - \[github.com/Retro-is-here](https://github.com/Retro-is-here) - Telegram: \[@AreYou\_Lost](https://t.me/AreYou\_Lost)
-
-
-
+</div>
