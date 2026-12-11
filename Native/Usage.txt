@@ -1,0 +1,25 @@
+### Build Instructions (Windows)
+
+1. Open **x64 Native Tools Command Prompt for VS 2022**
+
+2. Set the `IDA_SDK` environment variable to your IDA SDK directory:
+
+
+   set IDA_SDK=C:\idasdk94
+
+
+   **Download the IDA SDK first:**
+
+   git clone https://github.com/HexRaysSA/ida-sdk C:\idasdk94
+
+
+3. Navigate to the WABM source code directory.
+
+4. Run the build script:
+
+   build_windows.bat
+
+
+5. Copy winapi_behavior_mapper.dll to IDA Pro's plugins directory.
+
+6. Enjoy! :)
